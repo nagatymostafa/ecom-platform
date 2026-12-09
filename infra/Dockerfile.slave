@@ -1,0 +1,7 @@
+FROM master:latest
+
+USER root
+COPY yarn-site-slaves.xml $HADOOP_CONF_DIR/yarn-site.xml
+RUN chown hdfs:hadoop $HADOOP_CONF_DIR/yarn-site.xml
+
+CMD ["/bin/bash", "-c", "service ssh start && su - hdfs -c '/opt/hadoop/bin/hdfs --daemon start datanode && /opt/hadoop/bin/yarn --daemon start nodemanager' && tail -f /dev/null"]

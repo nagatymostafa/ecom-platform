@@ -1,0 +1,177 @@
+services:
+  master:
+    build:
+      context: .
+      dockerfile: Dockerfile.master
+    image: master:latest
+    container_name: master
+    hostname: master
+    networks: [hadoop_network_2]
+    volumes:
+      - ../:/opt/ecom-platform
+    ports:
+      - "9870:9870"
+      - "8088:8088"
+      - "9000:9000"
+      - "18080:18080"
+    environment:
+      - SPARK_HISTORY_OPTS=-Dspark.history.ui.port=18080 -Dspark.history.ui.bindAddress=0.0.0.0
+
+  slave1:
+    build:
+      context: .
+      dockerfile: Dockerfile.slave
+    image: slave:latest
+    container_name: slave1
+    hostname: slave1
+    depends_on: [master]
+    networks: [hadoop_network_2]
+
+  slave2:
+    image: slave:latest
+    container_name: slave2
+    hostname: slave2
+    depends_on: [slave1]
+    networks: [hadoop_network_2]
+
+  slave3:
+    image: slave:latest
+    container_name: slave3
+    hostname: slave3
+    depends_on: [slave1]
+    networks: [hadoop_network_2]
+
+  slave4:
+    image: slave:latest
+    container_name: slave4
+    hostname: slave4
+    depends_on: [slave1]
+    networks: [hadoop_network_2]
+
+  slave5:
+    image: slave:latest
+    container_name: slave5
+    hostname: slave5
+    depends_on: [slave1]
+    networks: [hadoop_network_2]
+
+  hive-server:
+    image: apache/hive:4.0.1
+    container_name: hive-server
+    hostname: hive-server
+    depends_on: [master]
+    networks: [hadoop_network_2]
+    ports:
+      - "10000:10000"
+      - "10002:10002"
+    environment:
+      - SERVICE_NAME=hiveserver2
+      - HADOOP_HEAPSIZE=512
+    volumes:
+      - ./core-site.xml:/opt/hive/conf/core-site.xml:ro
+      - ./hdfs-site.xml:/opt/hive/conf/hdfs-site.xml:ro
+      - ./yarn-site.xml:/opt/hive/conf/yarn-site.xml:ro
+      - ./mapred-site.xml:/opt/hive/conf/mapred-site.xml:ro
+      - ../:/opt/ecom-platform
+
+  kafka-controller:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka-controller
+    hostname: kafka-controller
+    networks: [hadoop_network_2]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-controller:9093
+      KAFKA_LISTENERS: CONTROLLER://kafka-controller:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_HEAP_OPTS: -Xmx256m -Xms256m
+
+  kafka-broker-1:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka-broker-1
+    hostname: kafka-broker-1
+    depends_on: [kafka-controller]
+    networks: [hadoop_network_2]
+    ports:
+      - "29092:29092"
+    environment:
+      KAFKA_NODE_ID: 2
+      KAFKA_PROCESS_ROLES: broker
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-controller:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://kafka-broker-1:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-broker-1:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_HEAP_OPTS: -Xmx256m -Xms256m
+
+  kafka-broker-2:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka-broker-2
+    hostname: kafka-broker-2
+    depends_on: [kafka-controller]
+    networks: [hadoop_network_2]
+    environment:
+      KAFKA_NODE_ID: 3
+      KAFKA_PROCESS_ROLES: broker
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-controller:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://kafka-broker-2:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-broker-2:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_HEAP_OPTS: -Xmx256m -Xms256m
+
+  kafka-broker-3:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka-broker-3
+    hostname: kafka-broker-3
+    depends_on: [kafka-controller]
+    networks: [hadoop_network_2]
+    environment:
+      KAFKA_NODE_ID: 4
+      KAFKA_PROCESS_ROLES: broker
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-controller:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://kafka-broker-3:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-broker-3:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_HEAP_OPTS: -Xmx256m -Xms256m
+
+  airflow:
+    image: apache/airflow:2.10.5
+    container_name: airflow
+    hostname: airflow
+    depends_on: [master]
+    networks: [hadoop_network_2]
+    ports:
+      - "8090:8080"
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    volumes:
+      - ../airflow/dags:/opt/airflow/dags
+    command: >
+      bash -c "pip install --no-cache-dir apache-airflow-providers-ssh &&
+      airflow db migrate &&
+      (airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com || true) &&
+      (airflow webserver -p 8080 &) && exec airflow scheduler"
+
+networks:
+  hadoop_network_2:
+    name: hadoop_cluster_hadoop_network_2

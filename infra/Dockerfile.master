@@ -1,0 +1,57 @@
+FROM ubuntu:20.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    openjdk-8-jdk wget curl ssh rsync openssh-server \
+    python3 python3-pip procps nano && \
+    apt-get clean && rm -rf /var/lib/apt/lists/*
+
+ENV JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+ENV HADOOP_HOME=/opt/hadoop
+ENV HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop
+ENV SPARK_HOME=/opt/spark
+ENV HADOOP_USER_NAME=hdfs
+ENV PATH=$JAVA_HOME/bin:$HADOOP_HOME/bin:$HADOOP_HOME/sbin:$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH
+
+COPY --from=apache/hadoop:3.3.6 /opt/hadoop /opt/hadoop
+COPY --from=apache/spark-py:v3.2.1 /opt/spark /opt/spark
+
+ENV PYSPARK_PYTHON=python3
+ENV PYSPARK_DRIVER_PYTHON=python3
+
+RUN python3 -m pip install --no-cache-dir --upgrade "pip<25" && python3 -m pip install --no-cache-dir "urllib3<2" requests==2.32.3 confluent-kafka==2.6.1
+
+RUN groupadd -r hadoop && groupadd -r hdfs && \
+    useradd -m -s /bin/bash -g hadoop -G hdfs hdfs && \
+    echo "hdfs:hdfs" | chpasswd && \
+    echo "root:root" | chpasswd && \
+    sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config && \
+    mkdir -p /run/sshd /home/hdfs/hadoop_data $HADOOP_HOME/hdfs/namenode $HADOOP_HOME/hdfs/datanode $HADOOP_CONF_DIR $SPARK_HOME/conf && \
+    chown -R hdfs:hadoop /home/hdfs $HADOOP_HOME /opt/spark
+
+RUN printf "JAVA_HOME=%s\nHADOOP_HOME=%s\nHADOOP_CONF_DIR=%s\nSPARK_HOME=%s\nHADOOP_USER_NAME=hdfs\nPATH=%s\n" \
+    "$JAVA_HOME" "$HADOOP_HOME" "$HADOOP_CONF_DIR" "$SPARK_HOME" "$PATH" > /etc/environment && \
+    echo "export JAVA_HOME=$JAVA_HOME" >> $HADOOP_CONF_DIR/hadoop-env.sh
+
+RUN printf "export JAVA_HOME=%s\nexport HADOOP_CONF_DIR=%s\nexport YARN_CONF_DIR=%s\n" \
+    "$JAVA_HOME" "$HADOOP_CONF_DIR" "$HADOOP_CONF_DIR" > $SPARK_HOME/conf/spark-env.sh && \
+    chmod +x $SPARK_HOME/conf/spark-env.sh && \
+    printf "spark.master yarn\nspark.submit.deployMode client\nspark.eventLog.enabled true\nspark.eventLog.dir hdfs://master:9000/spark-history\nspark.history.fs.logDirectory hdfs://master:9000/spark-history\n" > $SPARK_HOME/conf/spark-defaults.conf
+
+COPY core-site.xml hdfs-site.xml mapred-site.xml yarn-site.xml workers $HADOOP_CONF_DIR/
+RUN chown -R hdfs:hadoop $HADOOP_CONF_DIR
+
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+USER hdfs
+RUN ssh-keygen -t rsa -f /home/hdfs/.ssh/id_rsa -q -N "" && \
+    cat /home/hdfs/.ssh/id_rsa.pub >> /home/hdfs/.ssh/authorized_keys && \
+    chmod 600 /home/hdfs/.ssh/id_rsa /home/hdfs/.ssh/authorized_keys && \
+    chmod 700 /home/hdfs/.ssh && \
+    echo "StrictHostKeyChecking no" >> /home/hdfs/.ssh/config && \
+    chmod 600 /home/hdfs/.ssh/config
+
+USER root
+CMD ["/entrypoint.sh"]
