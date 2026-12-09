@@ -2,6 +2,6 @@ local_data/
 *.csv
 *.zip
 *.tar.gz
-*.tgz
 .env
 __pycache__/
+*.pyc
