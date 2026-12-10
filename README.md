@@ -107,3 +107,7 @@ docker exec master beeline -u "jdbc:hive2://hive-server:10000" -n hive \
 ```bash
 docker compose -f infra/docker-compose.yml down
 ```
+
+## Execution Screenshots
+
+See the full step-by-step execution showcase in [screenshots/README.md](screenshots/README.md).
